@@ -1,0 +1,188 @@
+
+name: UNVEXION - Cloud Video Renderer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Generate and render video
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Create project files
+        run: |
+          mkdir -p src public out
+
+          cat > package.json <<'EOF'
+          {
+            "name": "unvexion-video-studio",
+            "version": "1.0.0",
+            "private": true,
+            "scripts": {
+              "render": "remotion render src/index.jsx UnvexionTest out/unvexion-test.mp4"
+            },
+            "dependencies": {
+              "@remotion/cli": "4.0.365",
+              "remotion": "4.0.365",
+              "react": "18.3.1",
+              "react-dom": "18.3.1"
+            }
+          }
+          EOF
+
+          cat > src/index.jsx <<'EOF'
+          import React from "react";
+          import { registerRoot } from "remotion";
+          import { RemotionRoot } from "./Root";
+
+          registerRoot(RemotionRoot);
+          EOF
+
+          cat > src/Root.jsx <<'EOF'
+          import React from "react";
+          import { Composition } from "remotion";
+          import { UnvexionTest } from "./UnvexionTest";
+
+          export const RemotionRoot = () => {
+            return (
+              <>
+                <Composition
+                  id="UnvexionTest"
+                  component={UnvexionTest}
+                  durationInFrames={240}
+                  fps={24}
+                  width={1080}
+                  height={1920}
+                />
+              </>
+            );
+          };
+          EOF
+
+          cat > src/UnvexionTest.jsx <<'EOF'
+          import React from "react";
+          import {
+            AbsoluteFill,
+            interpolate,
+            useCurrentFrame,
+            useVideoConfig
+          } from "remotion";
+
+          export const UnvexionTest = () => {
+            const frame = useCurrentFrame();
+            const { fps } = useVideoConfig();
+
+            const opacity = interpolate(
+              frame,
+              [0, 30, 210, 239],
+              [0, 1, 1, 0],
+              { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+            );
+
+            const scale = interpolate(
+              frame,
+              [0, 239],
+              [0.8, 1.1],
+              { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+            );
+
+            return (
+              <AbsoluteFill
+                style={{
+                  backgroundColor: "#07130F",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  fontFamily: "Arial, sans-serif"
+                }}
+              >
+                <div
+                  style={{
+                    opacity,
+                    transform: `scale(${scale})`,
+                    textAlign: "center",
+                    color: "#F4E9CE"
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 34,
+                      letterSpacing: 12,
+                      color: "#B9A36A",
+                      marginBottom: 35
+                    }}
+                  >
+                    CIENCIA · TECNOLOGÍA · UNIVERSO
+                  </div>
+
+                  <div
+                    style={{
+                      fontSize: 112,
+                      fontWeight: 800,
+                      letterSpacing: 5
+                    }}
+                  >
+                    UNVEXION
+                  </div>
+
+                  <div
+                    style={{
+                      marginTop: 35,
+                      fontSize: 38,
+                      color: "#D0C6AC"
+                    }}
+                  >
+                    El conocimiento no tiene límites.
+                  </div>
+
+                  <div
+                    style={{
+                      marginTop: 100,
+                      fontSize: 24,
+                      color: "#B9A36A",
+                      letterSpacing: 8
+                    }}
+                  >
+                    EXPLORA LO IMPOSIBLE
+                  </div>
+                </div>
+              </AbsoluteFill>
+            );
+          };
+          EOF
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prepare Remotion browser
+        run: npx remotion browser ensure
+
+      - name: Render video
+        run: |
+          npx remotion render \
+            src/index.jsx \
+            UnvexionTest \
+            out/unvexion-test.mp4 \
+            --codec=h264 \
+            --concurrency=2
+
+      - name: Upload rendered video
+        uses: actions/upload-artifact@v4
+        with:
+          name: UNVEXION-VIDEO-TEST
+          path: out/unvexion-test.mp4
+          if-no-files-found: error
+          retention-days: 3
